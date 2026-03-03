@@ -54,11 +54,15 @@ class PadToSize(T.Pad):
         Mask,
         BoundingBoxes,
     )
+    def make_params(self, flat_inputs: List[Any]) -> Dict[str, Any]:
+        get_spatial_size = F.get_size if hasattr(F, "get_size") else F.get_spatial_size
+        sp = get_spatial_size(flat_inputs[0])
+        h, w = max(0, self.size[1] - sp[0]), max(0, self.size[0] - sp[1])
+        return dict(padding=[0, 0, w, h])
+
+    # Backward compatibility for older torchvision versions.
     def _get_params(self, flat_inputs: List[Any]) -> Dict[str, Any]:
-        sp = F.get_spatial_size(flat_inputs[0])
-        h, w = self.size[1] - sp[0], self.size[0] - sp[1]
-        self.padding = [0, 0, w, h]
-        return dict(padding=self.padding)
+        return self.make_params(flat_inputs)
 
     def __init__(self, size, fill=0, padding_mode='constant') -> None:
         if isinstance(size, int):
@@ -66,10 +70,13 @@ class PadToSize(T.Pad):
         self.size = size
         super().__init__(0, fill, padding_mode)
 
+    def transform(self, inpt: Any, params: Dict[str, Any]) -> Any:
+        self.padding = params['padding']
+        return super().transform(inpt, params)
+
+    # Backward compatibility for older torchvision versions.
     def _transform(self, inpt: Any, params: Dict[str, Any]) -> Any:
-        fill = self._fill[type(inpt)]
-        padding = params['padding']
-        return F.pad(inpt, padding=padding, fill=fill, padding_mode=self.padding_mode)  # type: ignore[arg-type]
+        return self.transform(inpt, params)
 
     def __call__(self, *inputs: Any) -> Any:
         outputs = super().forward(*inputs)
@@ -101,7 +108,7 @@ class ConvertBoxes(T.Transform):
         self.fmt = fmt
         self.normalize = normalize
 
-    def _transform(self, inpt: Any, params: Dict[str, Any]) -> Any:
+    def transform(self, inpt: Any, params: Dict[str, Any]) -> Any:
         spatial_size = getattr(inpt, _boxes_keys[1])
         if self.fmt:
             in_fmt = inpt.format.value.lower()
@@ -112,6 +119,10 @@ class ConvertBoxes(T.Transform):
             inpt = inpt / torch.tensor(spatial_size[::-1]).tile(2)[None]
 
         return inpt
+
+    # Backward compatibility for older torchvision versions.
+    def _transform(self, inpt: Any, params: Dict[str, Any]) -> Any:
+        return self.transform(inpt, params)
 
 
 @register()
@@ -124,7 +135,7 @@ class ConvertPILImage(T.Transform):
         self.dtype = dtype
         self.scale = scale
 
-    def _transform(self, inpt: Any, params: Dict[str, Any]) -> Any:
+    def transform(self, inpt: Any, params: Dict[str, Any]) -> Any:
         inpt = F.pil_to_tensor(inpt)
         if self.dtype == 'float32':
             inpt = inpt.float()
@@ -135,3 +146,7 @@ class ConvertPILImage(T.Transform):
         inpt = Image(inpt)
 
         return inpt
+
+    # Backward compatibility for older torchvision versions.
+    def _transform(self, inpt: Any, params: Dict[str, Any]) -> Any:
+        return self.transform(inpt, params)

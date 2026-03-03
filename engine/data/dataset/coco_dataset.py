@@ -9,6 +9,9 @@ import torch
 import torch.utils.data
 
 import torchvision
+from torchvision import tv_tensors
+import torch
+from torchvision.ops import box_convert
 
 from PIL import Image
 import faster_coco_eval
@@ -40,7 +43,32 @@ class CocoDetection(torchvision.datasets.CocoDetection, DetDataset):
 
     def __getitem__(self, idx):
         img, target = self.load_item(idx)
+        
         if self._transforms is not None:
+            # img is PIL here -> img.size = (W, H)
+            w, h = img.size
+
+            # 1) boxes must be XYXY float32
+            if "boxes" in target:
+                boxes = target["boxes"]
+                boxes = boxes.to(torch.float32)
+
+                # If your boxes are XYWH, convert; otherwise remove this line
+                # boxes = box_convert(boxes, in_fmt="xywh", out_fmt="xyxy")
+
+                target["boxes"] = tv_tensors.BoundingBoxes(
+                    boxes, format="XYXY", canvas_size=(h, w)
+                )
+
+            # 2) masks must be [N,H,W] and bool/uint8
+            if "masks" in target:
+                masks = target["masks"]
+                if masks.ndim == 2:
+                    masks = masks.unsqueeze(0)
+                if masks.dtype not in (torch.bool, torch.uint8):
+                    masks = masks.to(torch.uint8)
+                target["masks"] = tv_tensors.Mask(masks)
+
             img, target, _ = self._transforms(img, target, self)
         return img, target
 

@@ -92,6 +92,8 @@ class DINOv3STAs(nn.Module):
                 self.dinov3.load_state_dict(torch.load(weights_path))
             else:
                 print('Training DINOv3 from scratch...')
+        elif name.__class__.__name__ == 'DinoVisionTransformer':
+            self.dinov3 = name
         else:
             self.dinov3 =  VisionTransformer(embed_dim=embed_dim, num_heads=num_heads, return_layers=interaction_indexes)
             if weights_path is not None and os.path.exists(weights_path):
