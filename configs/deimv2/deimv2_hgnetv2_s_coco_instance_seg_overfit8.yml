@@ -1,0 +1,66 @@
+__include__: [
+  './deimv2_hgnetv2_s_coco_instance_seg.yml'
+]
+
+# Update these two paths for your local COCO dataset before running.
+coco_train_img: &coco_train_img /mnt/d/github/DEIMv2/data/coco_overfit8/train2017/
+coco_train_ann: &coco_train_ann /mnt/d/github/DEIMv2/data/coco_overfit8/annotations/instances_overfit8_train2017.json
+
+output_dir: ./outputs/debug_overfit8_deimv2_hgnetv2_s_coco_instance_seg
+
+epoches: 30
+print_freq: 1
+checkpoint_freq: 1
+
+train_dataloader:
+  total_batch_size: 8
+  drop_last: False
+  dataset:
+    type: SubsetDetDataset
+    start: 0
+    num_samples: 8
+    repeats: 200
+    dataset:
+      type: CocoDetection
+      img_folder: *coco_train_img
+      ann_file: *coco_train_ann
+      return_masks: True
+      transforms:
+        type: Compose
+        ops:
+          - {type: RandomPhotometricDistort, p: 0.5}
+          - {type: RandomHorizontalFlip}
+          - {type: Resize, size: [640, 640], }
+          - {type: SanitizeBoundingBoxes, min_size: 1}
+          - {type: ConvertPILImage, dtype: 'float32', scale: True}
+          - {type: ConvertBoxes, fmt: 'cxcywh', normalize: True}
+        policy:
+          name: default
+        mosaic_prob: 0.0
+  collate_fn:
+    mixup_prob: 0.0
+    mixup_epochs: [0, 0]
+    stop_epoch: ~
+    copyblend_prob: 0.0
+    copyblend_epochs: [0, 0]
+    base_size_repeat: ~
+    ema_restart_decay: 0.9999
+
+val_dataloader:
+  total_batch_size: 8
+  drop_last: False
+  dataset:
+    type: SubsetDetDataset
+    start: 0
+    num_samples: 8
+    repeats: 1
+    dataset:
+      type: CocoDetection
+      img_folder: *coco_train_img
+      ann_file: *coco_train_ann
+      return_masks: True
+      transforms:
+        type: Compose
+        ops:
+          - {type: Resize, size: [640, 640], }
+          - {type: ConvertPILImage, dtype: 'float32', scale: True}

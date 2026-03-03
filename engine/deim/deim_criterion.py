@@ -214,6 +214,49 @@ class DEIMCriterion(nn.Module):
 
         return losses
 
+    def loss_masks(self, outputs, targets, indices, num_boxes, **kwargs):
+        if 'pred_masks' not in outputs:
+            zero = outputs['pred_boxes'].sum() * 0.0
+            return {'loss_mask_bce': zero, 'loss_mask_dice': zero}
+
+        src_idx = self._get_src_permutation_idx(indices)
+        src_masks = outputs['pred_masks'][src_idx]
+        if src_masks.numel() == 0:
+            zero = outputs['pred_masks'].sum() * 0.0
+            return {'loss_mask_bce': zero, 'loss_mask_dice': zero}
+
+        h, w = src_masks.shape[-2:]
+        target_masks = []
+        for t, (_, tgt_idx) in zip(targets, indices):
+            if len(tgt_idx) == 0:
+                continue
+            if 'masks' not in t:
+                continue
+            masks = t['masks'][tgt_idx]
+            masks = masks.to(src_masks.device, dtype=src_masks.dtype)
+            if masks.ndim == 2:
+                masks = masks.unsqueeze(0)
+            masks = F.interpolate(masks[:, None], size=(h, w), mode='nearest')[:, 0]
+            target_masks.append(masks)
+
+        if len(target_masks) == 0:
+            zero = outputs['pred_masks'].sum() * 0.0
+            return {'loss_mask_bce': zero, 'loss_mask_dice': zero}
+
+        target_masks = torch.cat(target_masks, dim=0)
+        src_masks = src_masks.flatten(1)
+        target_masks = target_masks.flatten(1)
+
+        loss_mask_bce = F.binary_cross_entropy_with_logits(src_masks, target_masks, reduction='none')
+        loss_mask_bce = loss_mask_bce.mean(1).sum() / num_boxes
+
+        src_masks = src_masks.sigmoid()
+        numerator = 2 * (src_masks * target_masks).sum(1)
+        denominator = src_masks.sum(1) + target_masks.sum(1)
+        loss_mask_dice = (1 - (numerator + 1) / (denominator + 1)).sum() / num_boxes
+
+        return {'loss_mask_bce': loss_mask_bce, 'loss_mask_dice': loss_mask_dice}
+
     def _get_src_permutation_idx(self, indices):
         # permute predictions following indices
         batch_idx = torch.cat([torch.full_like(src, i) for i, (src, _) in enumerate(indices)])
@@ -259,6 +302,7 @@ class DEIMCriterion(nn.Module):
             'vfl': self.loss_labels_vfl,
             'mal': self.loss_labels_mal,
             'local': self.loss_local,
+            'masks': self.loss_masks,
         }
         assert loss in loss_map, f'do you really want to compute {loss} loss?'
         return loss_map[loss](outputs, targets, indices, num_boxes, **kwargs)
@@ -310,6 +354,8 @@ class DEIMCriterion(nn.Module):
         # Compute all the requested losses, main loss
         losses = {}
         for loss in self.losses:
+            if loss == 'masks' and 'pred_masks' not in outputs:
+                continue
             use_uni_set = self.use_uni_set and (loss in ['boxes', 'local'])
             indices_in = indices_go if use_uni_set else indices
             num_boxes_in = num_boxes_go if use_uni_set else num_boxes
@@ -324,6 +370,8 @@ class DEIMCriterion(nn.Module):
                 if 'local' in self.losses:      # only work for local loss
                     aux_outputs['up'], aux_outputs['reg_scale'] = outputs['up'], outputs['reg_scale']
                 for loss in self.losses:
+                    if loss == 'masks' and 'pred_masks' not in aux_outputs:
+                        continue
                     use_uni_set = self.use_uni_set and (loss in ['boxes', 'local'])
                     indices_in = indices_go if use_uni_set else cached_indices[i]
                     num_boxes_in = num_boxes_go if use_uni_set else num_boxes
@@ -338,6 +386,8 @@ class DEIMCriterion(nn.Module):
         if 'pre_outputs' in outputs:
             aux_outputs = outputs['pre_outputs']
             for loss in self.losses:
+                if loss == 'masks':
+                    continue
                 use_uni_set = self.use_uni_set and (loss in ['boxes', 'local'])
                 indices_in = indices_go if use_uni_set else cached_indices[-1]
                 num_boxes_in = num_boxes_go if use_uni_set else num_boxes
@@ -363,6 +413,8 @@ class DEIMCriterion(nn.Module):
 
             for i, aux_outputs in enumerate(outputs['enc_aux_outputs']):
                 for loss in self.losses:
+                    if loss == 'masks':
+                        continue
                     use_uni_set = self.use_uni_set and (loss == 'boxes')
                     indices_in = indices_go if use_uni_set else cached_indices_enc[i]
                     num_boxes_in = num_boxes_go if use_uni_set else num_boxes
@@ -386,6 +438,8 @@ class DEIMCriterion(nn.Module):
                     aux_outputs['is_dn'] = True
                     aux_outputs['up'], aux_outputs['reg_scale'] = outputs['up'], outputs['reg_scale']
                 for loss in self.losses:
+                    if loss == 'masks' and 'pred_masks' not in aux_outputs:
+                        continue
                     meta = self.get_loss_meta_info(loss, aux_outputs, targets, indices_dn)
                     l_dict = self.get_loss(loss, aux_outputs, targets, indices_dn, dn_num_boxes, **meta)
                     l_dict = {k: l_dict[k] * self.weight_dict[k] for k in l_dict if k in self.weight_dict}
@@ -396,6 +450,8 @@ class DEIMCriterion(nn.Module):
             if 'dn_pre_outputs' in outputs:
                 aux_outputs = outputs['dn_pre_outputs']
                 for loss in self.losses:
+                    if loss == 'masks':
+                        continue
                     meta = self.get_loss_meta_info(loss, aux_outputs, targets, indices_dn)
                     l_dict = self.get_loss(loss, aux_outputs, targets, indices_dn, dn_num_boxes, **meta)
                     l_dict = {k: l_dict[k] * self.weight_dict[k] for k in l_dict if k in self.weight_dict}

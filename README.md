@@ -151,9 +151,17 @@ deimv2_s_hf = DEIMv2.from_pretrained("Intellindust/DEIMv2_DINOv3_S_COCO")
 ```shell
 # You can use PyTorch 2.5.1 or 2.4.1. We have not tried other versions, but we recommend that the PyTorch version be 2.0 or higher.
 
-conda create -n deimv2 python=3.11 -y
-conda activate deimv2
-pip install -r requirements.txt
+# install uv (https://docs.astral.sh/uv/getting-started/installation/)
+# curl -LsSf https://astral.sh/uv/install.sh | sh
+
+uv python install 3.11
+uv sync
+
+# optional extras
+# uv sync --extra onnx
+# uv sync --extra inference
+# uv sync --extra benchmark
+# uv sync --extra viz
 ```
 
 
@@ -304,31 +312,33 @@ ckpts/
 <details open>
 <summary> 3.1 COCO2017 </summary>
 
+All commands below assume `uv` and use `uv run ...`.
+
 1. Training
     ```shell
     # for ViT-based variants
-    CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml --use-amp --seed=0
+    CUDA_VISIBLE_DEVICES=0,1,2,3 uv run torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml --use-amp --seed=0
 
     # for HGNetv2-based variants
-    CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_hgnetv2_${model}_coco.yml --use-amp --seed=0
+    CUDA_VISIBLE_DEVICES=0,1,2,3 uv run torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_hgnetv2_${model}_coco.yml --use-amp --seed=0
     ```
 
 2. Testing
     ```shell
     # for ViT-based variants
-    CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml --test-only -r model.pth
+    CUDA_VISIBLE_DEVICES=0,1,2,3 uv run torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml --test-only -r model.pth
 
     # for HGNetv2-based variants
-    CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_hgnetv2_${model}_coco.yml --test-only -r model.pth
+    CUDA_VISIBLE_DEVICES=0,1,2,3 uv run torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_hgnetv2_${model}_coco.yml --test-only -r model.pth
     ```
 
 3. Tuning
     ```shell
     # for ViT-based variants
-    CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml --use-amp --seed=0 -t model.pth
+    CUDA_VISIBLE_DEVICES=0,1,2,3 uv run torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml --use-amp --seed=0 -t model.pth
 
     # for HGNetv2-based variants
-    CUDA_VISIBLE_DEVICES=0,1,2,3 torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_hgnetv2_${model}_coco.yml --use-amp --seed=0 -t model.pth
+    CUDA_VISIBLE_DEVICES=0,1,2,3 uv run torchrun --master_port=7777 --nproc_per_node=4 train.py -c configs/deimv2/deimv2_hgnetv2_${model}_coco.yml --use-amp --seed=0 -t model.pth
     ```
 </details>
 
@@ -462,12 +472,12 @@ DEIMCriterion:
 
 1. Setup
     ```shell
-    pip install onnx onnxsim
+    uv sync --extra onnx
     ```
 
 2. Export onnx
     ```shell
-    python tools/deployment/export_onnx.py --check -c configs/deimv2/deimv2_dinov3_${model}_coco.yml -r model.pth
+    uv run python tools/deployment/export_onnx.py --check -c configs/deimv2/deimv2_dinov3_${model}_coco.yml -r model.pth
     ```
 
 3. Export [tensorrt](https://docs.nvidia.com/deeplearning/tensorrt/install-guide/index.html)
@@ -496,7 +506,7 @@ DEIMCriterion:
 
 1. Setup
     ```shell
-    pip install -r tools/inference/requirements.txt
+    uv sync --extra inference
     ```
 
 
@@ -505,9 +515,9 @@ DEIMCriterion:
     Inference on images and videos is now supported.
 
     ```shell
-    python tools/inference/onnx_inf.py --onnx model.onnx --input image.jpg  # video.mp4
-    python tools/inference/trt_inf.py --trt model.engine --input image.jpg
-    python tools/inference/torch_inf.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml -r model.pth --input image.jpg --device cuda:0
+    uv run python tools/inference/onnx_inf.py --onnx model.onnx --input image.jpg  # video.mp4
+    uv run python tools/inference/trt_inf.py --trt model.engine --input image.jpg
+    uv run python tools/inference/torch_inf.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml -r model.pth --input image.jpg --device cuda:0
     ```
 </details>
 
@@ -516,17 +526,17 @@ DEIMCriterion:
 
 1. Setup
     ```shell
-    pip install -r tools/benchmark/requirements.txt
+    uv sync --extra benchmark
     ```
 
 2. Model FLOPs, MACs, and Params
     ```shell
-    python tools/benchmark/get_info.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml
+    uv run python tools/benchmark/get_info.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml
     ```
 
 2. TensorRT Latency
     ```shell
-    python tools/benchmark/trt_benchmark.py --COCO_dir path/to/COCO2017 --engine_dir model.engine
+    uv run python tools/benchmark/trt_benchmark.py --COCO_dir path/to/COCO2017 --engine_dir model.engine
     ```
 </details>
 
@@ -535,11 +545,11 @@ DEIMCriterion:
 
 1. Setup
     ```shell
-    pip install fiftyone
+    uv sync --extra viz
     ```
 2. Voxel51 Fiftyone Visualization ([fiftyone](https://github.com/voxel51/fiftyone))
     ```shell
-    python tools/visualization/fiftyone_vis.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml -r model.pth
+    uv run python tools/visualization/fiftyone_vis.py -c configs/deimv2/deimv2_dinov3_${model}_coco.yml -r model.pth
     ```
 </details>
 

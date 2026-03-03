@@ -186,6 +186,8 @@ class BatchImageCollateFunction(BaseCollateFunction):
                 updated_targets[i]['boxes'] = torch.cat([targets[i]['boxes'], shifted_targets[i]['boxes']], dim=0)
                 updated_targets[i]['labels'] = torch.cat([targets[i]['labels'], shifted_targets[i]['labels']], dim=0)
                 updated_targets[i]['area'] = torch.cat([targets[i]['area'], shifted_targets[i]['area']], dim=0)
+                if 'masks' in targets[i]:
+                    updated_targets[i]['masks'] = torch.cat([targets[i]['masks'], shifted_targets[i]['masks']], dim=0)
 
                 # Add mixup ratio to targets
                 updated_targets[i]['mixup'] = torch.tensor(
@@ -195,6 +197,9 @@ class BatchImageCollateFunction(BaseCollateFunction):
             targets = updated_targets
 
         elif (self.copyblend_epochs[0] <= self.epoch < self.copyblend_epochs[-1] and random.random() < self.copyblend_prob):
+            if 'masks' in targets[0]:
+                # CopyBlend is not mask-aware; skip when segmentation masks are present.
+                return images, targets
             if self.epoch == self.copyblend_epochs[-1] and self.print_copyblend_flag:
                 print(f"     ### Attention --- CopyBlend closed after epoch@ {self.epoch} ###")
                 self.print_copyblend_flag = False
@@ -360,7 +365,9 @@ class BatchImageCollateFunction(BaseCollateFunction):
             images = F.interpolate(images, size=sz)
             if 'masks' in targets[0]:
                 for tg in targets:
-                    tg['masks'] = F.interpolate(tg['masks'], size=sz, mode='nearest')
-                raise NotImplementedError('')
+                    masks = tg['masks']
+                    dtype = masks.dtype
+                    masks = F.interpolate(masks[:, None].float(), size=sz, mode='nearest')[:, 0]
+                    tg['masks'] = masks.to(dtype)
 
         return images, targets

@@ -117,21 +117,33 @@ class CocoEvaluator(object):
             if len(prediction) == 0:
                 continue
 
-            scores = prediction["scores"]
-            labels = prediction["labels"]
             masks = prediction["masks"]
+            if isinstance(masks, torch.Tensor):
+                masks = masks.detach().cpu()
+            elif not isinstance(masks, np.ndarray):
+                masks = np.asarray(masks)
 
-            masks = masks > 0.5
+            if masks.ndim == 4 and masks.shape[1] == 1:
+                masks = masks[:, 0]
+            elif masks.ndim != 3:
+                raise ValueError(f"Expected masks to have shape [N,H,W] or [N,1,H,W], got {tuple(masks.shape)}")
+
+            if isinstance(masks, torch.Tensor):
+                masks = (masks > 0.5).to(torch.uint8).numpy()
+            else:
+                masks = (masks > 0.5).astype(np.uint8)
 
             scores = prediction["scores"].tolist()
             labels = prediction["labels"].tolist()
 
-            rles = [
-                mask_util.encode(np.array(mask[0, :, :, np.newaxis], dtype=np.uint8, order="F"))[0]
-                for mask in masks
-            ]
-            for rle in rles:
-                rle["counts"] = rle["counts"].decode("utf-8")
+            rles = []
+            for mask in masks:
+                rle = mask_util.encode(np.asarray(mask[:, :, None], dtype=np.uint8, order="F"))
+                if isinstance(rle, list):
+                    rle = rle[0]
+                if isinstance(rle.get("counts"), bytes):
+                    rle["counts"] = rle["counts"].decode("utf-8")
+                rles.append(rle)
 
             coco_results.extend(
                 [

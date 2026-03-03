@@ -182,6 +182,13 @@ class DetSolver(BaseSolver):
                         for name in filenames:
                             torch.save(coco_evaluator.coco_eval["bbox"].eval,
                                     self.output_dir / "eval" / name)
+                    if "segm" in coco_evaluator.coco_eval:
+                        filenames = ['latest_segm.pth']
+                        if epoch % 50 == 0:
+                            filenames.append(f'{epoch:03}_segm.pth')
+                        for name in filenames:
+                            torch.save(coco_evaluator.coco_eval["segm"].eval,
+                                    self.output_dir / "eval" / name)
 
         total_time = time.time() - start_time
         total_time_str = str(datetime.timedelta(seconds=int(total_time)))
@@ -196,6 +203,9 @@ class DetSolver(BaseSolver):
                 self.val_dataloader, self.evaluator, self.device)
 
         if self.output_dir:
-            dist_utils.save_on_master(coco_evaluator.coco_eval["bbox"].eval, self.output_dir / "eval.pth")
+            if "bbox" in coco_evaluator.coco_eval:
+                dist_utils.save_on_master(coco_evaluator.coco_eval["bbox"].eval, self.output_dir / "eval.pth")
+            if "segm" in coco_evaluator.coco_eval:
+                dist_utils.save_on_master(coco_evaluator.coco_eval["segm"].eval, self.output_dir / "eval_segm.pth")
 
         return
