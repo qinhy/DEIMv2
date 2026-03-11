@@ -199,6 +199,7 @@ class RepNCSPELAN4(nn.Module):
         super().__init__()
         self.c = c3//2
         self.cv1 = ConvNormLayer_fuse(c1, c3, 1, 1, bias=bias, act=act)
+        CSPLayer = CSPLayer2
         if csp_type == 'csp2':
             CSPLayer = CSPLayer2
         self.cv2 = nn.Sequential(CSPLayer(c3//2, c4, n, 1, bias=bias, act=act, bottletype=VGGBlock), ConvNormLayer_fuse(c4, c4, 3, 1, bias=bias, act=act))

@@ -46,16 +46,31 @@ class Compose(T.Compose):
         self.mosaic_prob = mosaic_prob
         if policy is None:
             policy = {'name': 'default'}
-        else:
-            if self.mosaic_prob > 0: 
-                print("     ### Mosaic with Prob.@{} and ZoomOut/IoUCrop existed ### ".format(self.mosaic_prob))
+
+        policy_name = policy.get('name', 'default')
+        policy['name'] = policy_name
+
+        if self.mosaic_prob > 0:
+            print("     ### Mosaic with Prob.@{} and ZoomOut/IoUCrop existed ### ".format(self.mosaic_prob))
+
+        if policy_name == 'stop_epoch':
+            if 'epoch' not in policy:
+                raise ValueError('Compose policy "stop_epoch" requires key: epoch')
             print("     ### ImgTransforms Epochs: {} ### ".format(policy['epoch']))
-            print('     ### Policy_ops@{} ###'.format(policy['ops']))
+            print('     ### Policy_ops@{} ###'.format(policy.get('ops', [])))
+        elif policy_name == 'stop_sample':
+            if 'sample' not in policy:
+                raise ValueError('Compose policy "stop_sample" requires key: sample')
+            print("     ### ImgTransforms Samples: {} ### ".format(policy['sample']))
+            print('     ### Policy_ops@{} ###'.format(policy.get('ops', [])))
+        elif policy_name != 'default':
+            raise ValueError('Unknown Compose policy name: {}'.format(policy_name))
+
         self.global_samples = 0
         self.policy = policy
 
     def forward(self, *inputs: Any) -> Any:
-        return self.get_forward(self.policy['name'])(*inputs)
+        return self.get_forward(self.policy.get('name', 'default'))(*inputs)
 
     def get_forward(self, name):
         forwards = {
@@ -63,7 +78,7 @@ class Compose(T.Compose):
             'stop_epoch': self.stop_epoch_forward,
             'stop_sample': self.stop_sample_forward,
         }
-        return forwards[name]
+        return forwards.get(name, self.default_forward)
 
     def default_forward(self, *inputs: Any) -> Any:
         sample = inputs if len(inputs) > 1 else inputs[0]
@@ -75,8 +90,11 @@ class Compose(T.Compose):
         sample = inputs if len(inputs) > 1 else inputs[0]
         dataset = sample[-1]
         cur_epoch = dataset.epoch
-        policy_ops = self.policy['ops']
-        policy_epoch = self.policy['epoch']
+        policy_ops = self.policy.get('ops', [])
+        policy_epoch = self.policy.get('epoch', None)
+
+        if policy_epoch is None:
+            return self.default_forward(*inputs)
 
         if isinstance(policy_epoch, list) and len(policy_epoch) == 3:     # 4-stages
             if policy_epoch[0] <= cur_epoch < policy_epoch[1]:
@@ -112,8 +130,11 @@ class Compose(T.Compose):
         dataset = sample[-1]
 
         cur_epoch = dataset.epoch
-        policy_ops = self.policy['ops']
-        policy_sample = self.policy['sample']
+        policy_ops = self.policy.get('ops', [])
+        policy_sample = self.policy.get('sample', None)
+
+        if policy_sample is None:
+            return self.default_forward(*inputs)
 
         for transform in self.transforms:
             if type(transform).__name__ in policy_ops and self.global_samples >= policy_sample:
