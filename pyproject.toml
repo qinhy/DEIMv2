@@ -45,3 +45,8 @@ torchvision = { index = "torch-cuda" }
 name = "torch-cuda"
 url = "https://download.pytorch.org/whl/cu126"
 explicit = true
+
+[dependency-groups]
+dev = [
+    "ipython>=8.38.0",
+]

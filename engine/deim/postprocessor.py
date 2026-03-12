@@ -38,6 +38,7 @@ class PostProcessor(nn.Module):
         remap_mscoco_category=False,
         return_masks=False,
         mask_threshold=None,
+        score_threshold=None,
     ) -> None:
         super().__init__()
         self.use_focal_loss = use_focal_loss
@@ -46,6 +47,7 @@ class PostProcessor(nn.Module):
         self.remap_mscoco_category = remap_mscoco_category
         self.return_masks = return_masks
         self.mask_threshold = mask_threshold
+        self.score_threshold = score_threshold
         self.deploy_mode = False
 
     def extra_repr(self) -> str:
@@ -109,12 +111,24 @@ class PostProcessor(nn.Module):
             selected_masks = None
 
         for i, (lab, box, sco) in enumerate(zip(labels, boxes, scores)):
+            if self.score_threshold is not None:
+                keep = sco >= self.score_threshold
+                lab = lab[keep]
+                box = box[keep]
+                sco = sco[keep]
+            else:
+                keep = None
+
             result = dict(labels=lab, boxes=box, scores=sco)
             if selected_masks is not None:
+                mask_probs = selected_masks[i]
+                if keep is not None:
+                    mask_probs = mask_probs[keep]
+
                 # `orig_size` is stored as [W, H] by CocoDetection.
                 target_w = int(orig_target_sizes[i, 0].item())
                 target_h = int(orig_target_sizes[i, 1].item())
-                mask_logits = selected_masks[i].unsqueeze(1)
+                mask_logits = mask_probs.unsqueeze(1)
                 mask_probs = F.interpolate(mask_logits, size=(target_h, target_w), mode='bilinear', align_corners=False)
                 if self.mask_threshold is not None:
                     mask_probs = (mask_probs.sigmoid() > self.mask_threshold).to(mask_probs.dtype)

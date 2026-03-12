@@ -2,6 +2,6 @@
 Segmentation modules for DEIM.
 """
 
-from .mask_head import MaskHead
+from .shared_query_mask2former import SharedQueryMask2FormerHead
 
-__all__ = ["MaskHead"]
+__all__ = ["SharedQueryMask2FormerHead"]
